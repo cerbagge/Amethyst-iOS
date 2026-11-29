@@ -1,0 +1,52 @@
+name: Mirror iOS JREs
+
+# One-off job: copies the iOS JREs out of a pinned upstream development build into a release of this fork,
+# so that the development build no longer depends on upstream artifacts that expire.
+# Runs when this file changes (bump UPSTREAM_RUN / RELEASE_TAG to mirror a newer set).
+on:
+  push:
+    paths:
+      - '.github/workflows/mirror-jres.yml'
+
+permissions:
+  contents: write
+
+env:
+  UPSTREAM_RUN: '37242039920'
+  RELEASE_TAG: ios-jre-20261004
+
+jobs:
+  mirror:
+    name: Mirror iOS JREs
+    runs-on: macos-26
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the upstream build
+        run: |
+          gh run download "$UPSTREAM_RUN" -R AngelAuraMC/Amethyst-iOS -n org.angelauramc.amethyst-ios.ipa -D upstream-ipa
+          unzip -q upstream-ipa/*.ipa 'Payload/AngelAuraAmethyst.app/java_runtimes/*' -d upstream-ipa
+
+      - name: Pack each runtime
+        run: |
+          cd upstream-ipa/Payload/AngelAuraAmethyst.app/java_runtimes
+          for v in 8 17 21; do
+            # The Makefile skips its own download when this file exists
+            test -f "java-$v-openjdk/release" || touch "java-$v-openjdk/release"
+            # libawt_xawt.dylib is built from this repository and copied in by the Makefile
+            rm -f "java-$v-openjdk/lib/libawt_xawt.dylib"
+            tar -cJf "$GITHUB_WORKSPACE/jre$v-ios-aarch64.tar.xz" "java-$v-openjdk"
+          done
+          cd "$GITHUB_WORKSPACE"
+          shasum -a 256 jre*-ios-aarch64.tar.xz | tee SHA256SUMS
+          ls -l jre*-ios-aarch64.tar.xz
+
+      - name: Publish the release
+        run: |
+          gh release create "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "iOS JREs ($RELEASE_TAG)" \
+            --notes "OpenJDK 8/17/21 runtimes for iOS (arm64), used by the development build of this fork.
+
+          Taken unchanged from the AngelAuraMC/Amethyst-iOS development build run $UPSTREAM_RUN (2026-10-04), with the launcher-built libawt_xawt.dylib removed.
+          Built by https://github.com/AngelAuraMC/angelauramc-openjdk-build from OpenJDK sources (GPL-2.0 with the Classpath Exception). This is not a launcher release." \
+            jre8-ios-aarch64.tar.xz jre17-ios-aarch64.tar.xz jre21-ios-aarch64.tar.xz SHA256SUMS
