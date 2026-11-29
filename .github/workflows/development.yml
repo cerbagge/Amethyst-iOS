@@ -1,7 +1,7 @@
 name: Development build
 
 # Fork build: upstream uses a self-hosted Mac (J316sAP). This fork builds on a GitHub-hosted runner instead,
-# and lets the Makefile download the iOS JREs (RUNNER unset) rather than pulling upstream CI artifacts.
+# and takes the iOS JREs from a pinned upstream development build (see the JRE steps below).
 on:
   push:
     branches-ignore:
@@ -26,6 +26,31 @@ jobs:
 
       - name: Install build tools
         run: brew install ldid make wget
+
+      # The JRE download URLs in the Makefile (crystall1ne.dev) return 404, and no public CI still publishes
+      # the iOS JRE 17/21 artifacts. Reuse the runtimes bundled in a pinned upstream development build instead.
+      - name: Cache iOS JREs
+        id: jre-cache
+        uses: actions/cache@v4
+        with:
+          path: depends
+          key: ios-jres-upstream-37242039920
+
+      - name: Get iOS JREs from the upstream build
+        if: steps.jre-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 37242039920 -R AngelAuraMC/Amethyst-iOS -n org.angelauramc.amethyst-ios.ipa -D upstream-ipa
+          unzip -q upstream-ipa/*.ipa 'Payload/AngelAuraAmethyst.app/java_runtimes/*' -d upstream-ipa
+          mkdir -p depends
+          for v in 8 17 21; do
+            mv "upstream-ipa/Payload/AngelAuraAmethyst.app/java_runtimes/java-$v-openjdk" depends/
+            # The Makefile skips its own download when this file exists
+            test -f "depends/java-$v-openjdk/release" || touch "depends/java-$v-openjdk/release"
+          done
+          rm -rf upstream-ipa
+          ls depends
 
       - name: Build ipa and TrollStore tipa
         run: |
