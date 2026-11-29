@@ -11,7 +11,7 @@ on:
 jobs:
   build:
     name: Development build (iOS)
-    runs-on: macos-15
+    runs-on: macos-26  # the iOS 26 SDK is required (weak-linked _UISolariumEnabled)
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
