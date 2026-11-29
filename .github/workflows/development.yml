@@ -1,7 +1,7 @@
 name: Development build
 
 # Fork build: upstream uses a self-hosted Mac (J316sAP). This fork builds on a GitHub-hosted runner instead,
-# and takes the iOS JREs from a pinned upstream development build (see the JRE steps below).
+# and takes the iOS JREs from a release of this fork (see the JRE step below).
 on:
   push:
     branches-ignore:
@@ -27,30 +27,22 @@ jobs:
       - name: Install build tools
         run: brew install ldid make wget
 
-      # The JRE download URLs in the Makefile (crystall1ne.dev) return 404, and no public CI still publishes
-      # the iOS JRE 17/21 artifacts. Reuse the runtimes bundled in a pinned upstream development build instead.
-      - name: Cache iOS JREs
-        id: jre-cache
-        uses: actions/cache@v4
-        with:
-          path: depends
-          key: ios-jres-upstream-37242039920
-
-      - name: Get iOS JREs from the upstream build
-        if: steps.jre-cache.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # The JRE download URLs in the Makefile (crystall1ne.dev) return 404, so the runtimes are kept in a release
+      # of this fork (published by mirror-jres.yml). The checksums pin the exact files.
+      - name: Get iOS JREs
         run: |
-          gh run download 37242039920 -R AngelAuraMC/Amethyst-iOS -n org.angelauramc.amethyst-ios.ipa -D upstream-ipa
-          unzip -q upstream-ipa/*.ipa 'Payload/AngelAuraAmethyst.app/java_runtimes/*' -d upstream-ipa
-          mkdir -p depends
-          for v in 8 17 21; do
-            mv "upstream-ipa/Payload/AngelAuraAmethyst.app/java_runtimes/java-$v-openjdk" depends/
-            # The Makefile skips its own download when this file exists
-            test -f "depends/java-$v-openjdk/release" || touch "depends/java-$v-openjdk/release"
+          mkdir -p depends && cd depends
+          base=https://github.com/cerbagge/Amethyst-iOS/releases/download/ios-jre-20261004
+          for f in jre8-ios-aarch64.tar.xz jre17-ios-aarch64.tar.xz jre21-ios-aarch64.tar.xz; do
+            curl -fsSL -o "$f" "$base/$f"
           done
-          rm -rf upstream-ipa
-          ls depends
+          shasum -a 256 -c <<'SUMS'
+          f18882082cd2229be6a4d9b5440290912c18e48603728ef907c457a97a54097d  jre8-ios-aarch64.tar.xz
+          e561d863edd7de8058a707ad5dde15a954fe897e72bd338cdaf0b36b0a713365  jre17-ios-aarch64.tar.xz
+          3f33e8300baceade9f32256c9c7b27f142c34f2fdbdac55da0efe50082bc7a2c  jre21-ios-aarch64.tar.xz
+          SUMS
+          for f in jre*-ios-aarch64.tar.xz; do tar -xJf "$f" && rm "$f"; done
+          ls
 
       - name: Build ipa and TrollStore tipa
         run: |
