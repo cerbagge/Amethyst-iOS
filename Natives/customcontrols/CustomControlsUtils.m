@@ -185,6 +185,8 @@ BOOL convertLayoutIfNecessary(NSMutableDictionary* dict) {
             break;
         case 6:
         case 7:
+        // v8 (saved by the Android launcher) only guarantees square joysticks; the structure is identical to v7
+        case 8:
             break;
         default:
             showDialog(localize(@"custom_controls.control_menu.save.error.json", nil), [NSString stringWithFormat:localize(@"custom_controls.error.incompatible", nil), version]);
